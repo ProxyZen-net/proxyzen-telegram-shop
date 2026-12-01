@@ -8,6 +8,7 @@ import random
 import string
 
 from aiogram import F, Router
+from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
@@ -18,7 +19,7 @@ from ..i18n import t
 from ..money import fmt
 from ..shop import Shop, ShopError, flag
 from .buy import notify_admins
-from .user import MENU_TEXTS, btn_texts, error_text
+from .user import MENU_TEXTS, add_home, btn_texts, error_text, home_kb, render
 
 router = Router(name="traffic")
 
@@ -88,6 +89,13 @@ async def open_type(message: Message, shop: Shop, user, lang: str, state: FSMCon
     await show_buy(message, shop, user, lang, type_, edit=False)
 
 
+@router.callback_query(StateFilter("*"), F.data.in_({"m:res", "m:mob"}))
+async def open_type_menu(call: CallbackQuery, shop: Shop, user, lang: str, state: FSMContext) -> None:
+    await state.set_state(None)
+    await call.answer()
+    await show_buy(call.message, shop, user, lang, "mobile" if call.data == "m:mob" else "residential", edit=True)
+
+
 @router.callback_query(F.data.startswith("tr:buy:"))
 async def open_type_cb(call: CallbackQuery, shop: Shop, user, lang: str) -> None:
     await call.answer()
@@ -96,11 +104,11 @@ async def open_type_cb(call: CallbackQuery, shop: Shop, user, lang: str) -> None
 
 async def show_buy(msg: Message, shop: Shop, user, lang: str, type_: str, edit: bool) -> None:
     if (await shop.config()).get("maintenance"):
-        await msg.answer(t(lang, "maintenance"))
+        await render(msg, t(lang, "maintenance"), home_kb(lang), edit)
         return
     price = await shop.traffic_price(type_)
     if price is None:
-        await msg.answer(t(lang, "tr_off"))
+        await render(msg, t(lang, "tr_off"), home_kb(lang), edit)
         return
     plan = await load_plan(shop, user["id"], type_)
     left = t(lang, "tr_left", gb=gb_text(plan["remaining_gb"])) if plan else ""
@@ -111,11 +119,9 @@ async def show_buy(msg: Message, shop: Shop, user, lang: str, type_: str, edit: 
     if plan:
         kb.button(text=t(lang, "btn_tr_my"), callback_data=f"tr:o:{type_}")
     kb.adjust(2, 2, 2, 1, 1)
+    add_home(kb, lang)
     text = t(lang, "tr_buy", icon=ICON[type_], name=name(lang, type_), desc=t(lang, f"tr_desc_{type_}"), price=fmt(price), left=left)
-    if edit:
-        await msg.edit_text(text, reply_markup=kb.as_markup())
-    else:
-        await msg.answer(text, reply_markup=kb.as_markup())
+    await render(msg, text, kb.as_markup(), edit)
 
 
 @router.callback_query(F.data.startswith("tr:x:"))
@@ -123,14 +129,15 @@ async def ask_gb(call: CallbackQuery, lang: str, state: FSMContext) -> None:
     await state.update_data(tr_type=call.data.split(":")[2])
     await state.set_state(TBuy.gb)
     await call.answer()
-    await call.message.answer(t(lang, "tr_send_gb", max=MAX_GB))
+    await call.message.answer(t(lang, "tr_send_gb", max=MAX_GB), reply_markup=home_kb(lang, f"tr:buy:{call.data.split(':')[2]}"))
 
 
 @router.message(TBuy.gb, F.text, ~F.text.in_(MENU_TEXTS))
 async def got_gb(message: Message, shop: Shop, user, lang: str, state: FSMContext) -> None:
     text = message.text.strip()
     if not text.isdigit() or not 1 <= int(text) <= MAX_GB:
-        await message.answer(t(lang, "tr_bad_gb", max=MAX_GB))
+        type_ = (await state.get_data()).get("tr_type") or "residential"
+        await message.answer(t(lang, "tr_bad_gb", max=MAX_GB), reply_markup=home_kb(lang, f"tr:buy:{type_}"))
         return
     type_ = (await state.get_data()).get("tr_type") or "residential"
     await state.set_state(None)
@@ -147,7 +154,7 @@ async def confirm_cb(call: CallbackQuery, shop: Shop, user, lang: str) -> None:
 async def show_confirm(msg: Message, shop: Shop, user, lang: str, type_: str, gb: int, edit: bool) -> None:
     price = await shop.traffic_price(type_)
     if price is None:
-        await msg.answer(t(lang, "tr_off"))
+        await msg.answer(t(lang, "tr_off"), reply_markup=home_kb(lang))
         return
     total = price * gb
     fresh = await shop.db.user(user["id"])
@@ -156,8 +163,8 @@ async def show_confirm(msg: Message, shop: Shop, user, lang: str, type_: str, gb
         kb.button(text=t(lang, "btn_pay", total=fmt(total)), callback_data=f"tr:y:{type_}:{gb}")
     else:
         kb.button(text=t(lang, "btn_topup_need", need=fmt(total - fresh["balance"])), callback_data="tp")
-    kb.button(text=t(lang, "btn_back"), callback_data=f"tr:buy:{type_}")
     kb.adjust(1)
+    add_home(kb, lang, f"tr:buy:{type_}")
     text = t(lang, "tr_confirm", icon=ICON[type_], name=name(lang, type_), gb=gb, price=fmt(price), total=fmt(total), balance=fmt(fresh["balance"]))
     if edit:
         await msg.edit_text(text, reply_markup=kb.as_markup())
@@ -173,7 +180,11 @@ async def do_buy(call: CallbackQuery, shop: Shop, user, lang: str, state: FSMCon
     try:
         res = await shop.buy_traffic(user["id"], type_, int(gb), lang)
     except ShopError as e:
-        await call.message.edit_text(error_text(lang, e))
+        kb = InlineKeyboardBuilder()
+        if e.code == "insufficient_funds":
+            kb.button(text=t(lang, "btn_topup"), callback_data="tp")
+        add_home(kb, lang, f"tr:buy:{type_}")
+        await call.message.edit_text(error_text(lang, e), reply_markup=kb.as_markup())
         if e.code == "shop_unavailable":
             await notify_admins(call.bot, shop, f"⚠️ ProxyZen отказал в покупке трафика: <code>{html.escape(e.detail)}</code>. Проверьте баланс и ключ ProxyZen (/admin).\n"
                                                 f"ProxyZen declined a traffic purchase — check your ProxyZen balance and API key.")
@@ -194,7 +205,7 @@ async def show_card(msg: Message, shop: Shop, user, lang: str, type_: str, state
                     head: str = "", edit: bool = True) -> None:
     plan = plan or await load_plan(shop, user["id"], type_)
     if not plan:
-        await msg.answer(t(lang, "tr_no_plan"))
+        await msg.answer(t(lang, "tr_no_plan"), reply_markup=home_kb(lang, f"tr:buy:{type_}"))
         return
     g = await gen_get(state, type_)
     login = build_login(plan, g, type_)
@@ -226,8 +237,8 @@ async def show_card(msg: Message, shop: Shop, user, lang: str, type_: str, state
         kb.button(text=t(lang, "btn_tr_newip"), callback_data=f"tr:n:{type_}")
     kb.button(text=t(lang, "btn_tr_add"), callback_data=f"tr:buy:{type_}")
     kb.button(text=t(lang, "btn_tr_pass"), callback_data=f"tr:pw:{type_}")
-    kb.button(text=t(lang, "btn_back"), callback_data="px:l:0")
-    kb.adjust(first, 2, *((1,) if g["sticky"] else ()), 2, 1)
+    kb.adjust(first, 2, *((1,) if g["sticky"] else ()), 2)
+    add_home(kb, lang, "px:l:0")
     if edit:
         try:
             await msg.edit_text(text, reply_markup=kb.as_markup(), disable_web_page_preview=True)
@@ -301,7 +312,7 @@ async def render_picker(msg: Message, shop: Shop, lang: str, state: FSMContext, 
     try:
         items = await picker_items(shop, lang, type_, kind, g)
     except ApiError:
-        await msg.answer(t(lang, "e_shop_unavailable"))
+        await msg.answer(t(lang, "e_shop_unavailable"), reply_markup=home_kb(lang, f"tr:o:{type_}"))
         return
     kb = InlineKeyboardBuilder()
     kb.button(text=t(lang, "tr_any_country" if kind == "c" else "tr_any"), callback_data=f"tr:set:{type_}:{kind}:-")
@@ -315,7 +326,7 @@ async def render_picker(msg: Message, shop: Shop, lang: str, state: FSMContext, 
         nav.append(InlineKeyboardButton(text="»", callback_data=f"tr:pk:{type_}:{kind}:{page + 1}"))
     if nav:
         kb.row(*nav)
-    kb.row(InlineKeyboardButton(text=t(lang, "btn_back"), callback_data=f"tr:o:{type_}"))
+    add_home(kb, lang, f"tr:o:{type_}")
     title = {"c": "tr_pick_country", "st": "tr_pick_state", "ci": "tr_pick_city", "isp": "tr_pick_isp"}[kind]
     await msg.edit_text(t(lang, title, page=page + 1, pages=max(1, -(-len(items) // PAGE))), reply_markup=kb.as_markup())
 

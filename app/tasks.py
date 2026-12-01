@@ -76,9 +76,17 @@ async def due(bot: Bot, shop: Shop) -> None:
             user = await shop.db.user(uid)
             proxies = item["proxies"]
             if user:
-                kw = {"hours": 24} if kind == "soon" else {"until": proxies[0].get("renewable_until", "")[:16].replace("T", " ") + " UTC"}
+                kw = {"hours": 48} if kind == "soon" else {"until": proxies[0].get("renewable_until", "")[:16].replace("T", " ") + " UTC"}
                 await send(bot, shop, uid, t(user["lang"], key, list=plist(proxies), **kw))
             await api.notified([int(p["id"]) for p in proxies], kind)
+    for item in d.get("traffic_low", []):   # трафик резидентских/мобильных почти закончился
+        uid = int(item["customer"])
+        user = await shop.db.user(uid)
+        if user:
+            gb = lambda v: f"{float(v):.2f}".rstrip("0").rstrip(".") or "0"
+            await send(bot, shop, uid, t(user["lang"], "traffic_low", name=t(user["lang"], f"tr_name_{item['type']}"),
+                                         left=gb(item["left_gb"]), total=gb(item["total_gb"])))
+        await api.notified([int(item["id"])], "traffic_low")
 
 
 async def ping(bot: Bot, shop: Shop) -> None:

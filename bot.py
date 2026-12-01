@@ -41,11 +41,13 @@ async def main() -> None:
 
     me = await bot.me()
     logging.info("ProxyZen Shop %s started as @%s", __version__, me.username)
-    for lang in ("ru", "en"):
+    for lang in ("ru", "en", None):   # None — для остальных языков Telegram
+        ru = lang == "ru"
         await bot.set_my_commands([
-            BotCommand(command="start", description="Главное меню" if lang == "ru" else "Main menu"),
-            BotCommand(command="profile", description="Профиль" if lang == "ru" else "Profile"),
-            BotCommand(command="support", description="Поддержка" if lang == "ru" else "Support"),
+            BotCommand(command="menu", description="Главное меню" if ru else "Main menu"),
+            BotCommand(command="start", description="Перезапустить бота" if ru else "Restart the bot"),
+            BotCommand(command="profile", description="Профиль" if ru else "Profile"),
+            BotCommand(command="support", description="Поддержка" if ru else "Support"),
         ], language_code=lang)
 
     background = tasks.start(bot, shop)

@@ -249,16 +249,21 @@ class Shop:
                 return p
         raise ShopError("api_error", f"unknown payment provider {code}")
 
-    async def create_topup(self, uid: int, amount: int, provider_code: str, bot_username: str) -> dict:
+    async def create_topup(self, uid: int, amount: int, provider_code: str, bot_username: str, option: str | None = None) -> dict:
         minimum = int(await self.db.setting("min_topup") or 100)
         if amount < minimum:
             raise ShopError("min_topup", str(minimum))
         provider = await self.provider(provider_code)
         name = (await self.config()).get("name") or "Proxy Shop"
         row_id = await self.db.run("INSERT INTO invoices(user_id,provider,amount,created_at) VALUES(?,?,?,?)", uid, provider.code, amount, now())
-        inv = await provider.create(amount, f"topup:{row_id}", f"{name}: balance top-up", f"https://t.me/{bot_username}")
-        await self.db.run("UPDATE invoices SET invoice_id=?, url=? WHERE id=?", inv.id, inv.url, row_id)
-        return {"id": row_id, "url": inv.url}
+        extra = {"option": option} if option else {}
+        try:
+            inv = await provider.create(amount, f"topup:{row_id}", f"{name}: balance top-up", f"https://t.me/{bot_username}", **extra)
+        except Exception:
+            await self.db.run("UPDATE invoices SET status='expired' WHERE id=?", row_id)
+            raise
+        await self.db.run("UPDATE invoices SET invoice_id=?, url=? WHERE id=?", inv.id, inv.url or inv.address, row_id)
+        return {"id": row_id, "url": inv.url, "address": inv.address, "pay_amount": inv.pay_amount, "pay_currency": inv.pay_currency, "memo": inv.memo}
 
     async def credit_invoice(self, row: dict) -> bool:
         """Зачислить оплаченный счёт (ровно один раз) + реферальный бонус пригласившему."""
@@ -276,7 +281,10 @@ class Shop:
 
     async def check_invoices(self) -> list[dict]:
         """Опросить платёжные системы по активным счетам. Возвращает зачисленные."""
-        rows = [dict(r) for r in await self.db.all("SELECT * FROM invoices WHERE status='active' AND invoice_id IS NOT NULL AND created_at>?", now() - 7200)]
+        ttl = {cls.code: getattr(cls, "ttl", 7200) for cls in PROVIDERS}
+        longest = max(ttl.values(), default=7200)
+        rows = [dict(r) for r in await self.db.all("SELECT * FROM invoices WHERE status='active' AND invoice_id IS NOT NULL AND created_at>?", now() - longest)]
+        rows = [r for r in rows if r["created_at"] > now() - ttl.get(r["provider"], 7200)]
         credited = []
         by_provider: dict[str, list[dict]] = {}
         for r in rows:
@@ -294,5 +302,7 @@ class Shop:
                     credited.append(r)
                 elif st == "expired":
                     await self.db.run("UPDATE invoices SET status='expired' WHERE id=? AND status='active'", r["id"])
-        await self.db.run("UPDATE invoices SET status='expired' WHERE status='active' AND created_at<=?", now() - 7200)
+        for code, seconds in ttl.items():
+            await self.db.run("UPDATE invoices SET status='expired' WHERE status='active' AND provider=? AND created_at<=?", code, now() - seconds)
+        await self.db.run("UPDATE invoices SET status='expired' WHERE status='active' AND created_at<=?", now() - longest)
         return credited

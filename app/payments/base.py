@@ -20,13 +20,22 @@ class Field:
 @dataclass
 class Invoice:
     id: str             # id счёта у платёжной системы
-    url: str            # ссылка на оплату для клиента
+    url: str            # ссылка на оплату для клиента (пусто — оплата переводом на адрес)
+    address: str = ""   # адрес для прямого перевода криптовалюты
+    pay_amount: str = ""
+    pay_currency: str = ""
+    memo: str = ""      # memo / tag, если сеть требует
 
 
 class PaymentProvider:
     code: str = ""              # латиницей, уникально: cryptobot, mypay…
     title: str = ""             # название на кнопке, например «CryptoBot (USDT, TON, BTC)»
     fields: list[Field] = []
+    ttl: int = 7200             # сколько секунд ждём оплату счёта
+
+    async def options(self) -> list[tuple[str, str]]:
+        """Варианты оплаты внутри платёжки (например, монеты): [(код, подпись)]. Пусто — без выбора."""
+        return []
 
     def __init__(self, settings: dict[str, str]):
         self.s = settings        # pay.<code>.* без префикса

@@ -13,7 +13,7 @@
   <a href="https://proxyzen.net"><img src="https://img.shields.io/badge/proxies-proxyzen.net-4F46E5" alt="proxyzen.net"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776AB" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/aiogram-3-2CA5E0" alt="aiogram 3">
-  <img src="https://img.shields.io/badge/version-2.0.2-success" alt="version">
+  <img src="https://img.shields.io/badge/version-2.0.3-success" alt="version">
 </p>
 
 **[English](#english) · [Русский](#русский)**
@@ -22,11 +22,20 @@
 
 ## English
 
+### What's new in 2.0.3
+- The whole menu is now inline buttons under the message instead of the bottom keyboard — visible right away on any phone.
+- “‹ Back” and “🏠 Main menu” buttons in every section.
+- Language switch button in the main menu (Russian ⇄ English).
+- `/menu` command in Telegram's blue “Menu” button.
+- Crypto payments via [NOWPayments](https://nowpayments.io): address, amount and QR code right in the bot (USDT, BTC, ETH, TON and more).
+- Renewal reminder 48 hours ahead and an alert when residential/mobile traffic is running low.
+
 ### What your customers get
 - 🌐 **IPv4 / IPv6** by country and period, delivered instantly in the chat and as a `.txt` file
 - 🏠 **Residential** and 📱 **mobile** proxies per GB — country, city and carrier targeting, rotating or sticky IPs
 - 📦 **My proxies** — credentials, one-tap renewal, auto-renew, reset password, connection-string builder
-- 💰 **Top-ups** via [@CryptoBot](https://t.me/CryptoBot) (USDT, TON, BTC…) — add any other payment method with a small Python class
+- 💰 **Top-ups** via [@CryptoBot](https://t.me/CryptoBot) or [NOWPayments](https://nowpayments.io) — address, amount and QR code right in the chat (USDT, TON, BTC…); add any other payment method with a small Python class
+- 🧭 **Inline menu** — every button sits under the message, with “‹ Back” and “🏠 Main menu” in every section and a one-tap language switch
 - 🎁 Referral bonus for inviting friends, English and Russian interface
 
 ### What you get as the owner (`/admin`)
@@ -55,7 +64,7 @@ python bot.py
 ### You will need
 1. A bot token from [@BotFather](https://t.me/BotFather) and your Telegram ID ([@userinfobot](https://t.me/userinfobot))
 2. A ProxyZen account, an API key (dashboard → API) and a funded balance — [sign up](https://proxyzen.net/cabinet/register)
-3. A [@CryptoBot](https://t.me/CryptoBot) token (Crypto Pay → My Apps) or your own payment method
+3. A [@CryptoBot](https://t.me/CryptoBot) token (Crypto Pay → My Apps), a [NOWPayments](https://nowpayments.io) API key or your own payment method
 
 ### Add your own payment method
 Copy `app/payments/_template.py`, implement `create()` and `statuses()`, add the class to `PROVIDERS` in `app/payments/__init__.py`. It appears in `/admin` and for customers.
@@ -71,11 +80,19 @@ Copy `app/payments/_template.py`, implement `create()` and `statuses()`, add the
 
 Telegram-магазин прокси на API [ProxyZen](https://proxyzen.net): IPv4, IPv6, резидентские и мобильные. Python 3.9+, без Docker.
 
+### Что нового в 2.0.3
+- Всё меню — кнопками под сообщением (inline), а не внизу экрана: их видно сразу на любом телефоне.
+- Во всех разделах кнопки «‹ Назад» и «🏠 Главное меню».
+- Кнопка смены языка в главном меню (русский ⇄ английский).
+- Команда `/menu` в синей кнопке «Menu» Telegram.
+- Оплата криптой через [NOWPayments](https://nowpayments.io): адрес, сумма и QR-код прямо в боте (USDT, BTC, ETH, TON и др.).
+- Напоминание о продлении за 48 часов и уведомление, когда заканчивается трафик резидентских/мобильных.
+
 ### Что нужно
 - Токен бота от [@BotFather](https://t.me/BotFather)
 - Ваш Telegram ID ([@userinfobot](https://t.me/userinfobot))
 - API-ключ ProxyZen (кабинет → API) и пополненный баланс ProxyZen
-- Токен [@CryptoBot](https://t.me/CryptoBot) (Crypto Pay → My Apps) или своя платёжная система
+- Токен [@CryptoBot](https://t.me/CryptoBot) (Crypto Pay → My Apps), API-ключ [NOWPayments](https://nowpayments.io) или своя платёжная система
 
 ### Установка
 Linux, одной командой (бот запустится как служба `proxyzen-bot`):
