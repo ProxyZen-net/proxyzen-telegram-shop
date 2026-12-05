@@ -40,6 +40,10 @@ class PaymentProvider:
     def __init__(self, settings: dict[str, str]):
         self.s = settings        # pay.<code>.* без префикса
 
+    def label(self, lang: str) -> str:
+        """Название на кнопке для покупателя (можно на разных языках). По умолчанию — title."""
+        return self.title
+
     def configured(self) -> bool:
         """Можно ли принимать оплату (заданы обязательные ключи)."""
         return all(self.s.get(f.key) for f in self.fields if not f.toggle)

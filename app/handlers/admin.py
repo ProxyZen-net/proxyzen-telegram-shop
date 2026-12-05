@@ -76,8 +76,8 @@ A = {
         "pay_on": "✅ подключена", "pay_off": "не подключена",
         "pay_field": "{provider}: {label}\nОтправьте значение. Сообщение удалю.",
         "pay_ok": "✅ {provider} подключена: {name}", "pay_bad": "❌ {provider}: {err}",
-        "users_ask": "Отправьте Telegram ID или @username пользователя:", "user_none": "Пользователь не найден.",
-        "user_card": "👤 <b>{name}</b> {username}\nID: <code>{id}</code> · язык {lang}\nБаланс: <b>{balance}</b>\nПополнено: {topped} · потрачено: {spent}\nАктивных прокси: {active}\nС {since} · был {seen}\nСтатус: {status}",
+        "users_ask": "Отправьте Telegram ID или @username пользователя:", "user_none": "Пользователь не найден.", "user_none_hint": "Пользователь не найден. Он должен сначала открыть бота и нажать /start. Отправьте другой ID или @username либо нажмите «Назад».",
+        "user_card": "👤 <b>{name}</b> {username}\nID: <code>{id}</code> · язык {ulang}\nБаланс: <b>{balance}</b>\nПополнено: {topped} · потрачено: {spent}\nАктивных прокси: {active}\nС {since} · был {seen}\nСтатус: {status}",
         "u_add": "➕ Начислить", "u_sub": "➖ Списать", "u_ban": "🚫 Заблокировать", "u_unban": "✅ Разблокировать", "u_msg": "✉️ Написать",
         "u_banned": "заблокирован", "u_ok": "активен", "ask_amount": "Сумма в $:", "ask_msg": "Сообщение пользователю:",
         "sent": "Отправлено", "not_sent": "Не доставлено (пользователь заблокировал бота?)",
@@ -133,8 +133,8 @@ A = {
         "pay_on": "✅ connected", "pay_off": "not connected",
         "pay_field": "{provider}: {label}\nSend the value. I'll delete the message.",
         "pay_ok": "✅ {provider} connected: {name}", "pay_bad": "❌ {provider}: {err}",
-        "users_ask": "Send the user's Telegram ID or @username:", "user_none": "User not found.",
-        "user_card": "👤 <b>{name}</b> {username}\nID: <code>{id}</code> · lang {lang}\nBalance: <b>{balance}</b>\nTopped up: {topped} · spent: {spent}\nActive proxies: {active}\nSince {since} · last seen {seen}\nStatus: {status}",
+        "users_ask": "Send the user's Telegram ID or @username:", "user_none": "User not found.", "user_none_hint": "User not found. They must open the bot and press /start first. Send another ID or @username, or tap “Back”.",
+        "user_card": "👤 <b>{name}</b> {username}\nID: <code>{id}</code> · lang {ulang}\nBalance: <b>{balance}</b>\nTopped up: {topped} · spent: {spent}\nActive proxies: {active}\nSince {since} · last seen {seen}\nStatus: {status}",
         "u_add": "➕ Add", "u_sub": "➖ Deduct", "u_ban": "🚫 Ban", "u_unban": "✅ Unban", "u_msg": "✉️ Message",
         "u_banned": "banned", "u_ok": "active", "ask_amount": "Amount in $:", "ask_msg": "Message for the user:",
         "sent": "Sent", "not_sent": "Not delivered (user blocked the bot?)",
@@ -731,7 +731,7 @@ async def user_card(msg: Message, shop: Shop, lang: str, uid: int) -> None:
     except Exception:
         active = "—"
     text = a(lang, "user_card", name=html.escape(u["first_name"] or "—"), username=f"@{u['username']}" if u["username"] else "", id=u["id"],
-             lang=u["lang"], balance=fmt(u["balance"]), topped=fmt(u["topped_up"]), spent=fmt(u["spent"]), active=active,
+             ulang=u["lang"], balance=fmt(u["balance"]), topped=fmt(u["topped_up"]), spent=fmt(u["spent"]), active=active,
              since=date(u["created_at"])[:10], seen=date(u["last_seen"]), status=a(lang, "u_banned" if u["banned"] else "u_ok"))
     kb = InlineKeyboardBuilder()
     kb.button(text=a(lang, "u_add"), callback_data=f"ad:u:add:{uid}")
@@ -746,10 +746,10 @@ async def user_card(msg: Message, shop: Shop, lang: str, uid: int) -> None:
 @router.message(Adm.user_search, F.text, ~F.text.in_(MENU_TEXTS))
 async def users_found(message: Message, shop: Shop, lang: str, state: FSMContext) -> None:
     u = await shop.db.find_user(message.text)
-    await state.clear()
-    if not u:
-        await message.answer(a(lang, "user_none"), reply_markup=back_kb(lang))
+    if not u:   # оставляем режим поиска — можно сразу отправить другой ID
+        await message.answer(a(lang, "user_none_hint"), reply_markup=back_kb(lang))
         return
+    await state.clear()
     await user_card(message, shop, lang, u["id"])
 
 

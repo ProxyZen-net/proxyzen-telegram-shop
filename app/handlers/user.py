@@ -226,7 +226,7 @@ async def _choose_method(msg: Message, shop: Shop, user, lang: str, amount: int,
         return
     kb = InlineKeyboardBuilder()
     for p in providers:
-        kb.button(text=p.title, callback_data=f"tp:p:{p.code}:{amount}")
+        kb.button(text=p.label(lang), callback_data=f"tp:p:{p.code}:{amount}")
     kb.adjust(1)
     add_home(kb, lang, "tp")
     await msg.answer(t(lang, "choose_method"), reply_markup=kb.as_markup())
@@ -259,7 +259,7 @@ async def _invoice(msg: Message, shop: Shop, user, lang: str, amount: int, provi
     try:
         me = await bot.me()
         inv = await shop.create_topup(user["id"], amount, provider, me.username, option)
-        title = (await shop.provider(provider)).title
+        title = (await shop.provider(provider)).label(lang)
     except ShopError as e:
         await msg.answer(error_text(lang, e), reply_markup=home_kb(lang, "tp"))
         return

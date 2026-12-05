@@ -13,7 +13,7 @@
   <a href="https://proxyzen.net"><img src="https://img.shields.io/badge/proxies-proxyzen.net-4F46E5" alt="proxyzen.net"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776AB" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/aiogram-3-2CA5E0" alt="aiogram 3">
-  <img src="https://img.shields.io/badge/version-2.0.3-success" alt="version">
+  <img src="https://img.shields.io/badge/version-2.1.1-success" alt="version">
 </p>
 
 **[English](#english) · [Русский](#русский)**
@@ -21,6 +21,14 @@
 ---
 
 ## English
+
+### What's new in 2.1.1
+- Fixed: the admin user card (Admin → Users) no longer fails to open after a user is found.
+- If a user is not found, the bot explains that they must press /start first and waits for the next ID — no need to reopen the search.
+- User search also accepts a t.me/username link.
+
+### What's new in 2.1.0
+- New payment method: Russian bank cards and SBP via [Enot](https://enot.io) (shop ID and secret key; no webhook needed).
 
 ### What's new in 2.0.3
 - The whole menu is now inline buttons under the message instead of the bottom keyboard — visible right away on any phone.
@@ -79,6 +87,14 @@ Copy `app/payments/_template.py`, implement `create()` and `statuses()`, add the
 ## Русский
 
 Telegram-магазин прокси на API [ProxyZen](https://proxyzen.net): IPv4, IPv6, резидентские и мобильные. Python 3.9+, без Docker.
+
+### Что нового в 2.1.1
+- Исправлено: карточка пользователя в админке («Пользователи») снова открывается после поиска.
+- Если пользователь не найден, бот подсказывает, что тот должен сначала нажать /start, и ждёт следующий ID — поиск открывать заново не нужно.
+- В поиске можно отправить и ссылку t.me/username.
+
+### Что нового в 2.1.0
+- Новая платёжка: оплата российскими картами и через СБП — [Enot](https://enot.io) (ID кассы и секретный ключ; вебхук не нужен).
 
 ### Что нового в 2.0.3
 - Всё меню — кнопками под сообщением (inline), а не внизу экрана: их видно сразу на любом телефоне.

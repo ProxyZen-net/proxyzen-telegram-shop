@@ -134,7 +134,10 @@ class DB:
         return await self.one("SELECT * FROM users WHERE id=?", uid)
 
     async def find_user(self, query: str) -> aiosqlite.Row | None:
-        q = query.strip().lstrip("@")
+        q = query.strip()
+        for p in ("https://", "http://", "t.me/", "telegram.me/"):   # ссылка t.me/username
+            q = q[len(p):] if q.lower().startswith(p) else q
+        q = q.strip("/").lstrip("@")
         if q.lstrip("-").isdigit():
             return await self.user(int(q))
         return await self.one("SELECT * FROM users WHERE lower(username)=lower(?)", q)
