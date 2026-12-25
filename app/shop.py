@@ -190,14 +190,14 @@ class Shop:
         row = next((r for r in (await self.traffic()).get("data", []) if r["type"] == type_), None)
         return to_cents(row["price"]) if row else None
 
-    async def traffic_countries(self, type_: str, lang: str) -> list[dict]:
+    async def traffic_countries(self, type_: str, lang: str, plan: int | None = None) -> list[dict]:
         api = await self.api()
-        return await self._cached(f"tcountries:{type_}:{lang}", 3600, lambda: api.traffic_countries(type_, lang))
+        return await self._cached(f"tcountries:{type_}:{lang}:{plan or 0}", 600, lambda: api.traffic_countries(type_, lang, plan))
 
-    async def traffic_country(self, type_: str, code: str, lang: str) -> dict:
+    async def traffic_country(self, type_: str, code: str, lang: str, plan: int | None = None) -> dict:
         api = await self.api()
         try:
-            return await self._cached(f"tcountry:{type_}:{code}:{lang}", 3600, lambda: api.traffic_country(type_, code, lang))
+            return await self._cached(f"tcountry:{type_}:{code}:{lang}:{plan or 0}", 600, lambda: api.traffic_country(type_, code, lang, plan))
         except ApiError:
             return {"states": [], "isps": []}
 
@@ -227,9 +227,9 @@ class Shop:
             raise self._api_error(e)
         return {"total": total, "gb": gb, "plan": res["plan"]}
 
-    async def traffic_reset_password(self, uid: int, type_: str) -> dict:
+    async def traffic_reset_password(self, uid: int, type_: str, plan: int | None = None) -> dict:
         try:
-            return await (await self.api()).traffic_reset_password(uid, type_)
+            return await (await self.api()).traffic_reset_password(uid, type_, plan)
         except ApiError as e:
             raise self._api_error(e)
 
@@ -297,7 +297,13 @@ class Shop:
                 log.warning("payments %s: %s", code, e)
                 continue
             for r in items:
-                st = statuses.get(r["invoice_id"])
+                st = statuses.get(r["invoice_id"]) or ""
+                if st.startswith("partial:"):       # недоплата: на баланс идёт только то, что реально пришло
+                    r["amount"] = min(r["amount"], int(st.split(":")[1]))
+                    if r["amount"] < 1:
+                        continue
+                    await self.db.run("UPDATE invoices SET amount=? WHERE id=? AND status='active'", r["amount"], r["id"])
+                    st = "paid"
                 if st == "paid" and await self.credit_invoice(r):
                     credited.append(r)
                 elif st == "expired":

@@ -13,7 +13,7 @@
   <a href="https://proxyzen.net"><img src="https://img.shields.io/badge/proxies-proxyzen.net-4F46E5" alt="proxyzen.net"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776AB" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/aiogram-3-2CA5E0" alt="aiogram 3">
-  <img src="https://img.shields.io/badge/version-2.1.1-success" alt="version">
+  <img src="https://img.shields.io/badge/version-2.2.2-success" alt="version">
 </p>
 
 **[English](#english) · [Русский](#русский)**
@@ -21,6 +21,18 @@
 ---
 
 ## English
+
+### What's new in 2.2.2
+- Important fix: NOWPayments crypto payments are credited by the amount actually received, after the final confirmation. If you accept NOWPayments, update the bot.
+
+### What's new in 2.2.1
+- Residential: all countries are listed. If a country has no IPs online right now, the bot says so. Such attempts use no traffic.
+- Fills in the region where a country works only together with a region.
+
+### What's new in 2.2.0
+- Residential: new gateway. The bot takes the address and ports from the plan itself, so the bot no longer needs an update when the address changes.
+- Each customer has one residential plan: one address, username and password.
+- Fills in the city where a region works only together with a city.
 
 ### What's new in 2.1.1
 - Fixed: the admin user card (Admin → Users) no longer fails to open after a user is found.
@@ -87,6 +99,18 @@ Copy `app/payments/_template.py`, implement `create()` and `statuses()`, add the
 ## Русский
 
 Telegram-магазин прокси на API [ProxyZen](https://proxyzen.net): IPv4, IPv6, резидентские и мобильные. Python 3.9+, без Docker.
+
+### Что нового в 2.2.2
+- Важное исправление: криптоплатежи NOWPayments зачисляются по фактически полученной сумме и после окончательного подтверждения. Если принимаете NOWPayments, обновите бота.
+
+### Что нового в 2.2.1
+- Резидентские: все страны в списке. Если в стране сейчас нет IP в сети, бот предупреждает об этом. Трафик за такие попытки не списывается.
+- Сам подставляет регион там, где страна работает только вместе с регионом.
+
+### Что нового в 2.2.0
+- Резидентские: новый шлюз. Адрес и порты бот берёт из самого плана, обновлять бота при смене адреса больше не нужно.
+- У покупателя один план резидентских: один адрес, логин и пароль.
+- Сам подставляет город там, где регион работает только вместе с городом.
 
 ### Что нового в 2.1.1
 - Исправлено: карточка пользователя в админке («Пользователи») снова открывается после поиска.

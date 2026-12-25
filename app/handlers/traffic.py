@@ -74,11 +74,25 @@ def build_login(plan: dict, g: dict, type_: str) -> str:
     return login
 
 
-async def load_plan(shop: Shop, uid: int, type_: str) -> dict | None:
+async def load_plans(shop: Shop, uid: int, type_: str) -> list[dict]:
+    """Планы покупателя этого типа, новые первыми. Старый план дорабатывает остаток на своём шлюзе."""
     try:
-        return next((p for p in await shop.traffic_plans(uid) if p["type"] == type_), None)
+        return [p for p in await shop.traffic_plans(uid) if p["type"] == type_]
     except (ApiError, ShopError):
-        return None
+        return []
+
+
+async def old_plan_id(state: FSMContext, type_: str) -> int | None:
+    """ID открытого старого плана (None — открыт текущий): для него свои страны и регионы."""
+    return (await state.get_data()).get(f"old_{type_}")
+
+
+async def set_open_plan(state: FSMContext, type_: str, plan: dict) -> None:
+    """Запомнить открытый план; у другого шлюза другие страны, поэтому выбор места сбрасываем."""
+    old = None if plan.get("current", True) else plan.get("id")
+    if old != await old_plan_id(state, type_):
+        await state.update_data(**{f"old_{type_}": old})
+        await gen_set(state, type_, country="", region="", city="", asn="", label="")
 
 
 # ---------- покупка ----------
@@ -110,14 +124,16 @@ async def show_buy(msg: Message, shop: Shop, user, lang: str, type_: str, edit: 
     if price is None:
         await render(msg, t(lang, "tr_off"), home_kb(lang), edit)
         return
-    plan = await load_plan(shop, user["id"], type_)
-    left = t(lang, "tr_left", gb=gb_text(plan["remaining_gb"])) if plan else ""
+    plans = await load_plans(shop, user["id"], type_)
+    left = t(lang, "tr_left", gb=gb_text(sum(float(p["remaining_gb"]) for p in plans))) if plans else ""
+    if any(not p.get("current", True) for p in plans) and not any(p.get("current", True) for p in plans):
+        left += t(lang, "tr_new_login")   # следующая покупка придёт с новым логином
     kb = InlineKeyboardBuilder()
     for n in GB_CHOICES:
         kb.button(text=t(lang, "tr_gb_btn", n=n, price=fmt(price * n)), callback_data=f"tr:q:{type_}:{n}")
     kb.button(text=t(lang, "qty_custom"), callback_data=f"tr:x:{type_}")
-    if plan:
-        kb.button(text=t(lang, "btn_tr_my"), callback_data=f"tr:o:{type_}")
+    if plans:
+        kb.button(text=t(lang, "btn_tr_my"), callback_data=f"tr:o:{type_}" if len(plans) == 1 else "px:l:0")
     kb.adjust(2, 2, 2, 1, 1)
     add_home(kb, lang)
     text = t(lang, "tr_buy", icon=ICON[type_], name=name(lang, type_), desc=t(lang, f"tr_desc_{type_}"), price=fmt(price), left=left)
@@ -198,15 +214,23 @@ async def do_buy(call: CallbackQuery, shop: Shop, user, lang: str, state: FSMCon
 @router.callback_query(F.data.startswith("tr:o:"))
 async def card_cb(call: CallbackQuery, shop: Shop, user, lang: str, state: FSMContext) -> None:
     await call.answer()
-    await show_card(call.message, shop, user, lang, call.data.split(":")[2], state, edit=True)
+    parts = call.data.split(":")   # tr:o:тип или tr:o:тип:ID плана
+    plan = None
+    if len(parts) > 3:
+        plan = next((p for p in await load_plans(shop, user["id"], parts[2]) if str(p.get("id")) == parts[3]), None)
+    await show_card(call.message, shop, user, lang, parts[2], state, plan=plan, edit=True)
 
 
 async def show_card(msg: Message, shop: Shop, user, lang: str, type_: str, state: FSMContext, plan: dict | None = None,
                     head: str = "", edit: bool = True) -> None:
-    plan = plan or await load_plan(shop, user["id"], type_)
+    if not plan:
+        plans, opened = await load_plans(shop, user["id"], type_), await old_plan_id(state, type_)
+        plan = next((p for p in plans if opened and p.get("id") == opened), None) or next(iter(plans), None)
     if not plan:
         await msg.answer(t(lang, "tr_no_plan"), reply_markup=home_kb(lang, f"tr:buy:{type_}"))
         return
+    await set_open_plan(state, type_, plan)
+    old = await old_plan_id(state, type_)
     g = await gen_get(state, type_)
     login = build_login(plan, g, type_)
     port = plan["socks5_port"] if g["proto"] == "socks5" else plan["http_port"]
@@ -217,14 +241,16 @@ async def show_card(msg: Message, shop: Shop, user, lang: str, type_: str, state
     left = float(plan["remaining_gb"])
     text = (head + "\n\n" if head else "") + t(
         lang, "tr_card", icon=ICON[type_], name=name(lang, type_), left=gb_text(left), total=gb_text(plan["total_gb"]),
-        empty=t(lang, "tr_empty") if left <= 0 else "", host=plan["host"], http=plan["http_port"], socks=plan["socks5_port"],
+        empty=t(lang, "tr_old") if old else t(lang, "tr_empty") if left <= 0 else "", host=plan["host"], http=plan["http_port"], socks=plan["socks5_port"],
         login=html.escape(plan["username"]), password=html.escape(plan["password"]), where=where, mode=mode,
         url=html.escape(url), line=html.escape(line))
     kb = InlineKeyboardBuilder()
     kb.button(text=t(lang, "btn_tr_country"), callback_data=f"tr:pk:{type_}:c:0")
     first = 1
     if g["country"]:
-        detail = await shop.traffic_country(type_, g["country"], lang)
+        detail = await shop.traffic_country(type_, g["country"], lang, old)
+        if detail.get("note"):   # сейчас в стране нет IP в сети: текст присылает ProxyZen на языке покупателя
+            text += f"\n\n⚠️ {html.escape(detail['note'])}"
         if type_ == "residential" and detail.get("states"):
             kb.button(text=t(lang, "btn_tr_city"), callback_data=f"tr:pk:{type_}:st:0")
             first += 1
@@ -278,7 +304,7 @@ async def toggle_proto(call: CallbackQuery, shop: Shop, user, lang: str, state: 
 async def reset_password(call: CallbackQuery, shop: Shop, user, lang: str, state: FSMContext) -> None:
     type_ = call.data.split(":")[2]
     try:
-        plan = await shop.traffic_reset_password(user["id"], type_)
+        plan = await shop.traffic_reset_password(user["id"], type_, await old_plan_id(state, type_))
     except ShopError as e:
         await call.answer(error_text(lang, e), show_alert=True)
         return
@@ -287,11 +313,11 @@ async def reset_password(call: CallbackQuery, shop: Shop, user, lang: str, state
 
 
 # ---------- выбор страны / региона и города / оператора ----------
-async def picker_items(shop: Shop, lang: str, type_: str, kind: str, g: dict) -> list[tuple[str, str]]:
+async def picker_items(shop: Shop, lang: str, type_: str, kind: str, g: dict, old: int | None = None) -> list[tuple[str, str]]:
     """[(код, подпись)] для списка выбора."""
     if kind == "c":
-        return [(c["code"], f"{flag(c['code'])} {c['name']}") for c in await shop.traffic_countries(type_, lang)]
-    detail = await shop.traffic_country(type_, g["country"], lang) if g["country"] else {}
+        return [(c["code"], f"{flag(c['code'])} {c['name']}") for c in await shop.traffic_countries(type_, lang, old)]
+    detail = await shop.traffic_country(type_, g["country"], lang, old) if g["country"] else {}
     if kind == "st":
         return [(s["code"], s["name"]) for s in detail.get("states", [])]
     if kind == "ci":
@@ -310,7 +336,7 @@ async def picker(call: CallbackQuery, shop: Shop, lang: str, state: FSMContext) 
 async def render_picker(msg: Message, shop: Shop, lang: str, state: FSMContext, type_: str, kind: str, page: int) -> None:
     g = await gen_get(state, type_)
     try:
-        items = await picker_items(shop, lang, type_, kind, g)
+        items = await picker_items(shop, lang, type_, kind, g, await old_plan_id(state, type_))
     except ApiError:
         await msg.answer(t(lang, "e_shop_unavailable"), reply_markup=home_kb(lang, f"tr:o:{type_}"))
         return
@@ -331,22 +357,49 @@ async def render_picker(msg: Message, shop: Shop, lang: str, state: FSMContext, 
     await msg.edit_text(t(lang, title, page=page + 1, pages=max(1, -(-len(items) // PAGE))), reply_markup=kb.as_markup())
 
 
+async def default_region(shop: Shop, lang: str, state: FSMContext, type_: str, country: str) -> tuple[str, str]:
+    """Некоторые страны (Швейцария, Венгрия) работают только вместе с регионом: подставляем первый. (регион, город)"""
+    if not country:
+        return "", ""
+    detail = await shop.traffic_country(type_, country, lang, await old_plan_id(state, type_))
+    if not detail.get("state_required") or not detail.get("states"):
+        return "", ""
+    region = detail["states"][0]["code"]
+    return region, await default_city(shop, lang, state, type_, country, region)
+
+
+async def default_city(shop: Shop, lang: str, state: FSMContext, type_: str, country: str, region: str) -> str:
+    """Некоторые регионы работают только вместе с городом: для них вместо «Любой» — первый город списка."""
+    if not region:
+        return ""
+    detail = await shop.traffic_country(type_, country, lang, await old_plan_id(state, type_))
+    st = next((s for s in detail.get("states", []) if s["code"] == region), {})
+    return st["cities"][0]["code"] if st.get("city_required") and st.get("cities") else ""
+
+
 @router.callback_query(F.data.startswith("tr:set:"))
 async def picked(call: CallbackQuery, shop: Shop, user, lang: str, state: FSMContext) -> None:
     _, _, type_, kind, code = call.data.split(":", 4)
     code = "" if code == "-" else code
     g = await gen_get(state, type_)
     if kind == "c":
-        label = next((c["name"] for c in await shop.traffic_countries(type_, lang) if c["code"] == code), code)
-        g = await gen_set(state, type_, country=code, label=label, region="", city="", asn="")
+        label = next((c["name"] for c in await shop.traffic_countries(type_, lang, await old_plan_id(state, type_)) if c["code"] == code), code)
+        region, city = await default_region(shop, lang, state, type_, code)
+        g = await gen_set(state, type_, country=code, label=label, region=region, city=city, asn="")
     elif kind == "st":
-        g = await gen_set(state, type_, region=code, city="", asn="")
+        if not code:   # «Любой» регион: если страна без региона не работает, оставляем первый
+            code, _ = await default_region(shop, lang, state, type_, g["country"])
+            g = await gen_set(state, type_, region=code, city=await default_city(shop, lang, state, type_, g["country"], code), asn="")
+            await call.answer()
+            await show_card(call.message, shop, user, lang, type_, state)
+            return
+        g = await gen_set(state, type_, region=code, city=await default_city(shop, lang, state, type_, g["country"], code), asn="")
         if code:   # регион выбран — сразу предложить город
             await call.answer()
             await render_picker(call.message, shop, lang, state, type_, "ci", 0)
             return
     elif kind == "ci":
-        g = await gen_set(state, type_, city=code, asn="")
+        g = await gen_set(state, type_, city=code or await default_city(shop, lang, state, type_, g["country"], g["region"]), asn="")
     else:
         g = await gen_set(state, type_, asn=code, region="" if code else g["region"], city="" if code else g["city"])
     await call.answer()
@@ -360,6 +413,8 @@ async def plan_buttons(shop: Shop, uid: int, lang: str) -> list[tuple[str, str]]
         plans = await shop.traffic_plans(uid)
     except (ApiError, ShopError):
         return []
-    return [(t(lang, "tr_plan_btn", icon=ICON.get(p["type"], "•"), name=name(lang, p["type"]), gb=gb_text(p["remaining_gb"])),
-             f"tr:o:{p['type']}") for p in plans]
+    many = {p["type"] for p in plans if not p.get("current", True)}   # два плана одного типа различаем по адресу
+    return [(t(lang, "tr_plan_btn", icon=ICON.get(p["type"], "•"), name=name(lang, p["type"]), gb=gb_text(p["remaining_gb"]))
+             + (f" · {p['host']}" if p["type"] in many else ""),
+             f"tr:o:{p['type']}" + (f":{p['id']}" if p.get("id") else "")) for p in plans]
 

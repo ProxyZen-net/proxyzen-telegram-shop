@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 
 import httpx
 
@@ -27,7 +28,7 @@ LABELS = {
     "xmr": "Monero (XMR)", "doge": "Dogecoin (DOGE)", "xrp": "XRP", "bch": "Bitcoin Cash (BCH)", "dash": "Dash",
 }
 
-PAID = {"confirmed", "sending", "finished"}       # деньги подтверждены сетью
+PAID = {"finished"}       # только окончательный статус: «confirmed» и «sending» бывают и при недоплате
 DEAD = {"failed", "expired", "refunded"}
 
 
@@ -88,6 +89,15 @@ class NowPayments(PaymentProvider):
         return Invoice(str(p["payment_id"]), "", address=str(p["pay_address"]), pay_amount=str(p.get("pay_amount")),
                        pay_currency=LABELS.get(coin, str(p.get("pay_currency", coin)).upper()), memo=str(p.get("payin_extra_id") or ""))
 
+    @staticmethod
+    def _partial_cents(p: dict) -> int:
+        """Недоплата: сколько центов пришло на самом деле (доля от цены счёта, округление вниз)."""
+        try:
+            need, got, price = (Decimal(str(p.get(k) or 0)) for k in ("pay_amount", "actually_paid", "price_amount"))
+            return max(0, int(price * 100 * min(got / need, Decimal(1)))) if need > 0 else 0
+        except ArithmeticError:
+            return 0
+
     async def statuses(self, ids: list[str]) -> dict[str, str]:
         out = {}
         for i in ids:
@@ -99,5 +109,7 @@ class NowPayments(PaymentProvider):
             st = str(p.get("payment_status", "")).lower()
             if st == "partially_paid":
                 log.warning("payment %s partially paid: %s of %s %s", i, p.get("actually_paid"), p.get("pay_amount"), p.get("pay_currency"))
+                out[i] = f"partial:{self._partial_cents(p)}"
+                continue
             out[i] = "paid" if st in PAID else ("expired" if st in DEAD else "active")
         return out

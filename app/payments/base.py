@@ -57,5 +57,5 @@ class PaymentProvider:
         raise NotImplementedError
 
     async def statuses(self, ids: list[str]) -> dict[str, str]:
-        """Статусы счетов: {id: 'paid' | 'expired' | 'active'}. Оплаченные зачисляются ровно один раз."""
+        """Статусы счетов: {id: 'paid' | 'partial:<центы>' | 'expired' | 'active'}. partial — недоплата, зачисляем то, что пришло. Оплаченные зачисляются ровно один раз."""
         raise NotImplementedError

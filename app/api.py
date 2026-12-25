@@ -113,11 +113,11 @@ class ProxyZen:
     async def set_traffic_price(self, type_: str, price: str | None) -> dict:
         return await self._req("PUT", "/shop/traffic/prices", json={"type": type_, "price": price})
 
-    async def traffic_countries(self, type_: str, lang: str = "en") -> list[dict]:
-        return (await self._req("GET", "/shop/traffic/countries", lang, params={"type": type_}))["data"]
+    async def traffic_countries(self, type_: str, lang: str = "en", plan: int | None = None) -> list[dict]:
+        return (await self._req("GET", "/shop/traffic/countries", lang, params={"type": type_, **({"plan": plan} if plan else {})}))["data"]
 
-    async def traffic_country(self, type_: str, code: str, lang: str = "en") -> dict:
-        return await self._req("GET", f"/shop/traffic/countries/{code}", lang, params={"type": type_})
+    async def traffic_country(self, type_: str, code: str, lang: str = "en", plan: int | None = None) -> dict:
+        return await self._req("GET", f"/shop/traffic/countries/{code}", lang, params={"type": type_, **({"plan": plan} if plan else {})})
 
     async def traffic_order(self, customer: int, type_: str, gb: int, expected_total: str, lang: str = "en") -> dict:
         return await self._req("POST", "/shop/traffic/orders", lang, json={"customer": customer, "type": type_, "gb": gb, "expected_total": expected_total})
@@ -125,5 +125,5 @@ class ProxyZen:
     async def customer_traffic(self, customer: int) -> list[dict]:
         return (await self._req("GET", f"/shop/customers/{customer}/traffic"))["data"]
 
-    async def traffic_reset_password(self, customer: int, type_: str) -> dict:
-        return await self._req("POST", "/shop/traffic/reset-password", json={"customer": customer, "type": type_})
+    async def traffic_reset_password(self, customer: int, type_: str, plan: int | None = None) -> dict:
+        return await self._req("POST", "/shop/traffic/reset-password", json={"customer": customer, "type": type_, **({"plan": plan} if plan else {})})
